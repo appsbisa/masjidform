@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formulir Data Masjid</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--g:#0b5d3b;--gold:#d4a72c;--bg:#eef4f0;--card:#fff;--ink:#14261e;--line:#c5d6cc;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1a14;--card:#14271e;--ink:#e6f0ea;--line:#2f4b3d;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--g);color:#fff;border-bottom:5px solid var(--gold);padding:24px 16px}
+.wrap{max-width:880px;margin:auto}
+header .wrap{display:flex;gap:18px;align-items:center}
+#logo{width:84px;height:100px;flex:none;border:3px solid var(--gold);border-radius:50% 50% 8px 8px/45% 45% 8px 8px;background:#fff center/76% no-repeat}
+h1{margin:0;font-size:clamp(20px,4.5vw,32px);font-weight:800;line-height:1.2}
+header p{margin:4px 0 0}
+main{padding:20px 16px}
+fieldset,.box{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 18px;padding:18px;min-width:0}
+legend{float:left;width:100%;font-weight:800;font-size:18px;color:var(--ink);border-left:5px solid var(--gold);padding-left:10px;margin-bottom:14px}
+.grid{clear:both;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+label{display:block;font-weight:600;font-size:13px}
+input,select,textarea{width:100%;margin-top:4px;padding:10px;font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+.full{grid-column:1/-1}
+.checks label{display:inline-block;margin:6px 16px 0 0;font-weight:400}
+.checks input{width:auto;margin-right:6px}
+:focus-visible{outline:3px solid var(--gold)}
+button{font:inherit;font-weight:600;padding:11px 20px;border:0;border-radius:8px;background:var(--g);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.6}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.stats .box{margin:0}.stats b{display:block;font-size:26px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-align:top}
+.msg{font-weight:600;min-height:22px}
+.hp{position:absolute;left:-9999px}
+footer{text-align:center;padding:16px}
+footer a{color:inherit}
+@media print{:root{--card:#fff;--ink:#000;--bg:#fff}header{print-color-adjust:exact;-webkit-print-color-adjust:exact}.bar,footer,button{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div id="logo" role="img" aria-label="Logo"></div><div><h1 id="appName">Formulir Data Masjid</h1><p id="orgName"></p></div></div></header>
+<main class="wrap" id="view">Memuat…</main>
+<footer><a href="#admin">Panel admin</a> | <a href="#">Formulir</a></footer>
+<script>
+// GANTI dengan URL Web App Anda (berakhiran /exec)
+const API = 'https://script.google.com/macros/s/AKfycbxRreg0HDJC6FhEjJ9EK5uec5x-xrQPnLS73N50-fTodI9C9x9dqch-EgQVcbXPyJCx/exec';
+
+let CFG, DATA, token = '';
+const $ = s => document.querySelector(s), view = $('#view');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+async function api(body) {
+  const r = await (await fetch(API, { method: 'POST', body: JSON.stringify({ token, ...body }) })).json();
+  if (!r.ok) { if (r.auth) { token = ''; showLogin(); } throw new Error(r.error); }
+  return r;
+}
+async function run(btn, msg, fn) {
+  btn.disabled = true; msg.textContent = 'Memproses…';
+  try { msg.textContent = ''; await fn(); } catch (e) { msg.textContent = e.message; }
+  btn.disabled = false;
+}
+function brand() {
+  const s = CFG.settings;
+  $('#appName').textContent = document.title = s.appName;
+  $('#orgName').textContent = s.orgName;
+  $('#logo').style.backgroundImage = s.logo ? `url("${s.logo}")` : 'none';
+}
+function field([name, type, opts, req]) {
+  const a = `name="${esc(name)}" ${req ? 'required' : ''}`, t = esc(name) + (req ? ' *' : '');
+  if (type === 'm') return `<div class="full checks"><label>${t}</label>${opts.map(o => `<label><input type="checkbox" ${a} value="${o}">${o}</label>`).join('')}</div>`;
+  if (type === 't') return `<label class="full">${t}<textarea ${a} rows="3"></textarea></label>`;
+  if (type === 's') return `<label>${t}<select ${a}><option value="">Pilih</option>${opts.map(o => `<option>${o}</option>`).join('')}</select></label>`;
+  return `<label>${t}<input ${a} type="${type === 'n' ? 'number' : type === 'd' ? 'date' : name.startsWith('HP') ? 'tel' : 'text'}" ${type === 'n' ? 'min="0"' : ''}></label>`;
+}
+function showForm() {
+  if (CFG.settings.publish !== 'ya') return view.innerHTML = '<div class="box"><h2>Formulir sedang ditutup</h2><p>Silakan hubungi pengelola untuk jadwal pengisian.</p></div>';
+  view.innerHTML = `<form id="f">${CFG.schema.map(([title, list]) => `<fieldset><legend>${title}</legend><div class="grid">${list.map(field).join('')}</div></fieldset>`).join('')}
+  <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <p class="msg" id="m" role="status"></p><button>Kirim data</button> <button type="reset" class="alt">Kosongkan</button></form>`;
+  $('#f').onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(e.target), data = {};
+    CFG.schema.flatMap(s => s[1]).forEach(([n]) => data[n] = fd.getAll(n).join(', '));
+    run(e.submitter, $('#m'), async () => {
+      const r = await api({ action: 'submit', data, website: fd.get('website') });
+      view.innerHTML = `<div class="box"><h2>Data terkirim</h2><p>Nomor bukti: <b>${esc(r.id)}</b></p><button id="again">Isi formulir lagi</button></div>`;
+      $('#again').onclick = showForm; scrollTo(0, 0);
+    });
+  };
+}
+function showLogin() {
+  view.innerHTML = `<form class="box" id="l"><h2>Masuk admin</h2><label>Kata sandi<input type="password" id="p" required></label><p class="msg" id="m"></p><button>Masuk</button></form>`;
+  $('#l').onsubmit = e => {
+    e.preventDefault();
+    run(e.submitter, $('#m'), async () => { token = (await api({ action: 'login', password: $('#p').value })).token; await showAdmin(); });
+  };
+}
+async function showAdmin() {
+  view.textContent = 'Memuat data…';
+  try { DATA = await api({ action: 'list' }); CFG = await api({ action: 'config' }); }
+  catch (e) { if (token) view.textContent = e.message; return; }
+  const col = n => DATA.head.indexOf(n), s = CFG.settings;
+  const stat = (t, v) => `<div class="box">${t}<b>${v.toLocaleString('id-ID')}</b></div>`;
+  view.innerHTML = `<div class="stats">${stat('Data masuk', DATA.rows.length)}
+    ${stat('Total kapasitas', DATA.rows.reduce((a, r) => a + (+r[col('Kapasitas Total (orang)')] || 0), 0))}
+    ${stat('Tanah wakaf', DATA.rows.filter(r => r[col('Status Tanah')] === 'Wakaf').length)}</div>
+  <div class="bar"><input id="q" placeholder="Cari nama, desa, kecamatan" style="max-width:320px;margin:0">
+    <button id="sheet">Buka spreadsheet</button><button class="alt" id="out">Keluar</button></div>
+  <div class="box scroll"><table><thead><tr><th>Masjid</th><th>Desa, kecamatan</th><th>Waktu</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+  <form class="box" id="set"><h2>Pengaturan</h2><div class="grid">
+    <label>Nama aplikasi<input name="appName" value="${esc(s.appName)}" required></label>
+    <label>Nama lembaga<input name="orgName" value="${esc(s.orgName)}" required></label>
+    <label>Status formulir<select name="publish"><option value="ya">Publish (dibuka)</option><option value="tidak" ${s.publish !== 'ya' ? 'selected' : ''}>Ditutup</option></select></label>
+    <label>Logo (PNG/JPG)<input type="file" id="file" accept="image/png,image/jpeg"></label></div>
+    <p class="msg" id="m" role="status"></p><button>Simpan pengaturan</button></form>`;
+  const draw = () => {
+    const k = $('#q').value.toLowerCase();
+    $('#tb').innerHTML = DATA.rows.filter(r => r.join(' ').toLowerCase().includes(k)).map(r =>
+      `<tr><td>${esc(r[col('Nama Masjid')])}</td><td>${esc(r[col('Desa/Kelurahan')])}, ${esc(r[col('Kecamatan')])}</td><td>${esc(r[1])}</td><td><button class="alt" data-id="${esc(r[0])}">Lihat</button></td></tr>`).join('')
+      || '<tr><td colspan="4">Belum ada data yang cocok.</td></tr>';
+  };
+  draw();
+  $('#q').oninput = draw;
+  $('#tb').onclick = e => e.target.dataset.id && detail(e.target.dataset.id);
+  $('#sheet').onclick = () => open(DATA.sheetUrl);
+  $('#out').onclick = () => { token = ''; showLogin(); };
+  let logo = s.logo;
+  $('#file').onchange = async e => {
+    const img = await createImageBitmap(e.target.files[0]), k = Math.min(1, 180 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    logo = c.toDataURL('image/png');
+    $('#logo').style.backgroundImage = `url("${logo}")`;
+  };
+  $('#set').onsubmit = e => {
+    e.preventDefault();
+    const settings = { ...Object.fromEntries(new FormData(e.target)), logo };
+    run(e.submitter, $('#m'), async () => {
+      await api({ action: 'save', settings }); CFG.settings = settings; brand(); $('#m').textContent = 'Pengaturan disimpan.';
+    });
+  };
+}
+function detail(id) {
+  const row = DATA.rows.find(r => r[0] === id);
+  view.innerHTML = `<div class="bar"><button id="back" class="alt">Kembali</button><button id="print">Cetak / PDF</button><button id="del" class="alt">Hapus</button><span class="msg" id="m"></span></div>
+  <div class="box"><table>${DATA.head.map((h, i) => `<tr><th>${esc(h)}</th><td>${esc(row[i]) || '-'}</td></tr>`).join('')}</table></div>`;
+  $('#back').onclick = showAdmin;
+  $('#print').onclick = () => print();
+  let sure = false;
+  $('#del').onclick = e => {
+    if (!sure) { sure = true; return e.target.textContent = 'Klik lagi untuk hapus'; }
+    run(e.target, $('#m'), async () => { await api({ action: 'delete', id }); await showAdmin(); });
+  };
+}
+const route = () => location.hash === '#admin' ? (token ? showAdmin() : showLogin()) : showForm();
+api({ action: 'config' }).then(c => { CFG = c; brand(); route(); onhashchange = route; })
+  .catch(() => view.innerHTML = '<div class="box">Tidak bisa terhubung ke server. Periksa URL API di index.html dan akses Web App (Anyone).</div>');
+</script>
+</body>
+</html>
