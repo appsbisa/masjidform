@@ -99,6 +99,8 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .data td input{width:200px;margin:0;padding:3px 8px;font-size:12px}
 .leaflet-tooltip.lbl{padding:0 3px;font:600 9px/1.3 'Plus Jakarta Sans',system-ui,sans-serif;color:#14261e;background:#ffffffd9;border:0;border-radius:3px;box-shadow:0 0 2px #0005}
 .leaflet-tooltip.lbl::before{display:none}
+body.admin header{display:none}
+.tabs a{color:inherit;display:grid;place-items:center;padding:8px}
 @media print{:root{--card:#fff;--ink:#000;--bg:#fff}header{position:static;print-color-adjust:exact;-webkit-print-color-adjust:exact}.bar,button,.tabs,header nav{display:none}}
 </style>
 </head>
@@ -236,6 +238,7 @@ function showForm() {
   };
 }
 function showLogin() {
+  document.body.classList.remove('admin');
   view.innerHTML = `<form class="box" id="l"><h2>Masuk admin</h2><label>Kata sandi<input type="password" id="p" required></label><p class="msg" id="m"></p><button>Masuk</button></form>`;
   $('#l').onsubmit = e => {
     e.preventDefault();
@@ -247,7 +250,8 @@ async function showAdmin() {
   try { DATA = await api({ action: 'list' }); CFG = await api({ action: 'config' }); }
   catch (e) { if (token) view.textContent = e.message; return; }
   view.classList.add('wide');
-  view.innerHTML = `<nav class="tabs" role="tablist"><button role="tab" data-tab="dash">Dashboard</button><button role="tab" data-tab="data">Data</button><button role="tab" data-tab="desa">Desa</button><button role="tab" data-tab="map">Map Desa</button><button role="tab" data-tab="set">Setting</button><button id="out">Keluar</button></nav><div id="panel"></div>`;
+  document.body.classList.add('admin');
+  view.innerHTML = `<nav class="tabs" role="tablist"><button role="tab" data-tab="dash">Dashboard</button><button role="tab" data-tab="data">Data</button><button role="tab" data-tab="desa">Desa</button><button role="tab" data-tab="map">Map Desa</button><button role="tab" data-tab="set">Setting</button><button id="out">Keluar</button><a href="#" title="Formulir" aria-label="Formulir">${icon('M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6')}</a></nav><div id="panel"></div>`;
   const open = t => {
     tab = t;
     view.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t));
@@ -465,6 +469,7 @@ function detail(id) {
   };
 }
 async function route() {
+  document.body.classList.remove('admin');
   view.classList.remove('wide');
   if (location.hash === '#admin') return token ? showAdmin() : showLogin();
   if (!location.hash.startsWith('#cek=')) return showForm();
