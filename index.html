@@ -41,7 +41,31 @@ td,th{text-align:left;padding:9px;border-bottom:1px solid var(--line);vertical-a
 .hp{position:absolute;left:-9999px}
 footer{text-align:center;padding:16px}
 footer a{color:inherit}
-@media print{:root{--card:#fff;--ink:#000;--bg:#fff}header{position:static;print-color-adjust:exact;-webkit-print-color-adjust:exact}.bar,footer,button{display:none}}
+.wrap.wide{max-width:1140px}
+header{background:linear-gradient(120deg,#063d28,#0f7048);box-shadow:0 4px 18px #0003}
+fieldset,.box{border-radius:14px;box-shadow:0 8px 24px -14px #06331f66}
+fieldset{border-top:3px solid var(--gold)}
+input,select,textarea{transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:#0f7048;box-shadow:0 0 0 3px #0f704833;outline:0}
+button{background:linear-gradient(135deg,#0f7048,#084b31);box-shadow:0 3px 10px -4px #06331f99}
+button.alt{background:var(--card);box-shadow:none}
+.tabs{display:flex;gap:4px;align-items:center;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{background:none;color:var(--ink);box-shadow:none;border-radius:0;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{border-bottom-color:var(--gold);font-weight:800}
+.tabs #out{margin-left:auto}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px}
+.tools h2{margin:0 auto 0 0;font-size:18px}
+.tools input{width:240px;max-width:100%;margin:0;padding:7px 10px}
+.tools button{padding:8px 14px}
+.data{padding:0;overflow:hidden}
+.data table{font-size:13px;white-space:nowrap}
+.data th{background:#0b4f35;color:#fff;padding:7px 10px}
+.data td{padding:4px 10px}
+.data tbody tr:nth-child(even){background:#0f704812}
+.data tbody tr:hover{background:#d4a72c26}
+.data td button{padding:2px 10px;font-size:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+@media print{:root{--card:#fff;--ink:#000;--bg:#fff}header{position:static;print-color-adjust:exact;-webkit-print-color-adjust:exact}.bar,footer,button,.tabs{display:none}}
 </style>
 </head>
 <body>
@@ -52,7 +76,9 @@ footer a{color:inherit}
 // GANTI dengan URL Web App Anda (berakhiran /exec)
 const API = 'https://script.google.com/macros/s/AKfycbxRreg0HDJC6FhEjJ9EK5uec5x-xrQPnLS73N50-fTodI9C9x9dqch-EgQVcbXPyJCx/exec';
 
-let CFG, DATA, token = '';
+let CFG, DATA, token = '', tab = 'data';
+const isMoney = n => n.includes('(Rp)');
+const ribuan = v => v === '' || v == null || isNaN(v) ? v : Number(v).toLocaleString('id-ID');
 const $ = s => document.querySelector(s), view = $('#view');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 async function api(body) {
@@ -76,6 +102,7 @@ function field([name, type, opts, req]) {
   if (type === 'm') return `<div class="full checks"><label>${t}</label>${opts.map(o => `<label><input type="checkbox" ${a} value="${o}">${o}</label>`).join('')}</div>`;
   if (type === 't') return `<label class="full">${t}<textarea ${a} rows="3"></textarea></label>`;
   if (type === 's') return `<label>${t}<select ${a}><option value="">Pilih</option>${opts.map(o => `<option>${o}</option>`).join('')}</select></label>`;
+  if (isMoney(name)) return `<label>${t}<input ${a} type="text" inputmode="numeric" data-money maxlength="19" placeholder="0"></label>`;
   return `<label>${t}<input ${a} type="${type === 'n' ? 'number' : type === 'd' ? 'date' : name.startsWith('HP') ? 'tel' : 'text'}" ${type === 'n' ? 'min="0"' : ''}></label>`;
 }
 function showForm() {
@@ -83,10 +110,15 @@ function showForm() {
   view.innerHTML = `<form id="f">${CFG.schema.map(([title, list]) => `<fieldset><legend>${title}</legend><div class="grid">${list.map(field).join('')}</div></fieldset>`).join('')}
   <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <p class="msg" id="m" role="status"></p><button>Kirim data</button> <button type="reset" class="alt">Kosongkan</button></form>`;
+  $('#f').oninput = e => {
+    if (!('money' in e.target.dataset)) return;
+    const d = e.target.value.replace(/\D/g, '').slice(0, 15);
+    e.target.value = d && ribuan(d);
+  };
   $('#f').onsubmit = e => {
     e.preventDefault();
     const fd = new FormData(e.target), data = {};
-    CFG.schema.flatMap(s => s[1]).forEach(([n]) => data[n] = fd.getAll(n).join(', '));
+    CFG.schema.flatMap(s => s[1]).forEach(([n]) => { const v = fd.getAll(n).join(', '); data[n] = isMoney(n) ? v.replace(/\D/g, '') : v; });
     run(e.submitter, $('#m'), async () => {
       const r = await api({ action: 'submit', data, website: fd.get('website') });
       view.innerHTML = `<div class="box"><h2>Data terkirim</h2><p>Nomor bukti: <b>${esc(r.id)}</b></p><button id="again">Isi formulir lagi</button></div>`;
@@ -105,31 +137,61 @@ async function showAdmin() {
   view.textContent = 'Memuat data…';
   try { DATA = await api({ action: 'list' }); CFG = await api({ action: 'config' }); }
   catch (e) { if (token) view.textContent = e.message; return; }
-  const col = n => DATA.head.indexOf(n), s = CFG.settings;
-  const stat = (t, v) => `<div class="box">${t}<b>${v.toLocaleString('id-ID')}</b></div>`;
-  view.innerHTML = `<div class="stats">${stat('Data masuk', DATA.rows.length)}
-    ${stat('Total kapasitas', DATA.rows.reduce((a, r) => a + (+r[col('Kapasitas Total (orang)')] || 0), 0))}
-    ${stat('Tanah wakaf', DATA.rows.filter(r => r[col('Status Tanah')] === 'Wakaf').length)}</div>
-  <div class="bar"><input id="q" placeholder="Cari nama, desa, kecamatan" style="max-width:320px;margin:0">
-    <button id="sheet">Buka spreadsheet</button><button class="alt" id="out">Keluar</button></div>
-  <div class="box scroll"><table><thead><tr><th>Masjid</th><th>Desa, kecamatan</th><th>Waktu</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
-  <form class="box" id="set"><h2>Pengaturan</h2><div class="grid">
+  view.classList.add('wide');
+  view.innerHTML = `<nav class="tabs" role="tablist"><button role="tab" data-tab="data">Data</button><button role="tab" data-tab="set">Setting</button><button id="out">Keluar</button></nav><div id="panel"></div>`;
+  const open = t => {
+    tab = t;
+    view.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t));
+    t === 'data' ? showData() : showSetting();
+  };
+  view.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => open(x.dataset.tab));
+  $('#out').onclick = () => { token = ''; view.classList.remove('wide'); showLogin(); };
+  open(tab);
+}
+function showData() {
+  const col = n => DATA.head.indexOf(n);
+  const nums = ['Kapasitas Total (orang)', 'Biaya Operasional per Bulan (Rp)', 'Biaya Operasional per Tahun (Rp)'];
+  $('#panel').innerHTML = `<div class="box data"><div class="tools"><h2>Data masjid (${DATA.rows.length})</h2>
+    <input id="q" type="search" placeholder="Cari data" aria-label="Cari data"><button id="xls">Export Excel</button></div>
+    <p class="msg" id="m" role="status" style="margin:0 14px;min-height:0"></p>
+    <div class="scroll"><table><thead><tr><th>No</th><th>Nama masjid</th><th>Desa</th><th>Kecamatan</th><th class="num">Kapasitas</th><th class="num">Biaya/bulan (Rp)</th><th class="num">Biaya/tahun (Rp)</th><th>Waktu</th><th></th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+  let shown = DATA.rows; // server mengirim data terbaru lebih dulu
+  const draw = () => {
+    const k = $('#q').value.toLowerCase();
+    shown = DATA.rows.filter(r => r.join(' ').toLowerCase().includes(k));
+    $('#tb').innerHTML = shown.map((r, i) => `<tr><td>${i + 1}</td>${['Nama Masjid', 'Desa/Kelurahan', 'Kecamatan'].map(n => `<td>${esc(r[col(n)])}</td>`).join('')}${nums.map(n => `<td class="num">${esc(ribuan(r[col(n)]))}</td>`).join('')}<td>${esc(r[1])}</td><td><button class="alt" data-id="${esc(r[0])}">Lihat</button></td></tr>`).join('')
+      || '<tr><td colspan="9">Belum ada data yang cocok.</td></tr>';
+  };
+  draw();
+  $('#q').oninput = draw;
+  $('#tb').onclick = e => e.target.dataset.id && detail(e.target.dataset.id);
+  $('#xls').onclick = e => run(e.target, $('#m'), () => exportExcel(shown));
+}
+async function exportExcel(rows) {
+  if (!window.XLSX) await new Promise((ok, no) => {
+    const x = document.createElement('script');
+    x.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    x.onload = ok; x.onerror = () => { x.remove(); no(new Error('Gagal memuat pustaka Excel.')); };
+    document.head.append(x);
+  });
+  const numeric = CFG.schema.flatMap(s => s[1]).filter(f => f[1] === 'n' && f[0] !== 'Tahun Berdiri').map(f => f[0]);
+  const ws = XLSX.utils.aoa_to_sheet([DATA.head, ...rows.map(r => r.map((v, i) => {
+    const n = String(v).replace(/[.,](?=\d{3}(\D|$))/g, '');
+    return numeric.includes(DATA.head[i]) && n !== '' && !isNaN(n) ? { t: 'n', v: Number(n), z: '#,##0' } : v;
+  }))]);
+  ws['!cols'] = DATA.head.map(h => ({ wch: Math.max(14, h.length + 2) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Data Masjid');
+  XLSX.writeFile(wb, 'data-masjid.xlsx');
+}
+function showSetting() {
+  const s = CFG.settings;
+  $('#panel').innerHTML = `<form class="box" id="set"><h2 style="margin-top:0">Setting aplikasi</h2><div class="grid">
     <label>Nama aplikasi<input name="appName" value="${esc(s.appName)}" required></label>
     <label>Nama lembaga<input name="orgName" value="${esc(s.orgName)}" required></label>
     <label>Status formulir<select name="publish"><option value="ya">Publish (dibuka)</option><option value="tidak" ${s.publish !== 'ya' ? 'selected' : ''}>Ditutup</option></select></label>
     <label>Logo (PNG/JPG)<input type="file" id="file" accept="image/png,image/jpeg"></label></div>
     <p class="msg" id="m" role="status"></p><button>Simpan pengaturan</button></form>`;
-  const draw = () => {
-    const k = $('#q').value.toLowerCase();
-    $('#tb').innerHTML = DATA.rows.filter(r => r.join(' ').toLowerCase().includes(k)).map(r =>
-      `<tr><td>${esc(r[col('Nama Masjid')])}</td><td>${esc(r[col('Desa/Kelurahan')])}, ${esc(r[col('Kecamatan')])}</td><td>${esc(r[1])}</td><td><button class="alt" data-id="${esc(r[0])}">Lihat</button></td></tr>`).join('')
-      || '<tr><td colspan="4">Belum ada data yang cocok.</td></tr>';
-  };
-  draw();
-  $('#q').oninput = draw;
-  $('#tb').onclick = e => e.target.dataset.id && detail(e.target.dataset.id);
-  $('#sheet').onclick = () => open(DATA.sheetUrl);
-  $('#out').onclick = () => { token = ''; showLogin(); };
   let logo = s.logo;
   $('#file').onchange = async e => {
     const img = await createImageBitmap(e.target.files[0]), k = Math.min(1, 180 / Math.max(img.width, img.height));
@@ -149,7 +211,7 @@ async function showAdmin() {
 function detail(id) {
   const row = DATA.rows.find(r => r[0] === id);
   view.innerHTML = `<div class="bar"><button id="back" class="alt">Kembali</button><button id="print">Cetak / PDF</button><button id="del" class="alt">Hapus</button><span class="msg" id="m"></span></div>
-  <div class="box"><table>${DATA.head.map((h, i) => `<tr><th>${esc(h)}</th><td>${esc(row[i]) || '-'}</td></tr>`).join('')}</table></div>`;
+  <div class="box"><table>${DATA.head.map((h, i) => `<tr><th>${esc(h)}</th><td>${esc(isMoney(h) ? ribuan(row[i]) : row[i]) || '-'}</td></tr>`).join('')}</table></div>`;
   $('#back').onclick = showAdmin;
   $('#print').onclick = () => print();
   let sure = false;
@@ -158,7 +220,7 @@ function detail(id) {
     run(e.target, $('#m'), async () => { await api({ action: 'delete', id }); await showAdmin(); });
   };
 }
-const route = () => location.hash === '#admin' ? (token ? showAdmin() : showLogin()) : showForm();
+const route = () => (view.classList.remove('wide'), location.hash === '#admin' ? (token ? showAdmin() : showLogin()) : showForm());
 api({ action: 'config' }).then(c => { CFG = c; brand(); route(); onhashchange = route; })
   .catch(() => view.innerHTML = '<div class="box">Tidak bisa terhubung ke server. Periksa URL API di index.html dan akses Web App (Anyone).</div>');
 </script>
