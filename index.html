@@ -92,6 +92,11 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #map{height:65vh;min-height:320px;border-radius:14px;z-index:0;margin-bottom:10px}
 @media(max-width:759px){.dash{gap:8px}.dash>.kpi,.dash>.s3{padding:10px 12px;font-size:12px}.kpi b{font-size:clamp(15px,4.8vw,22px)}.dash h3{font-size:13px}.donut{width:104px;height:104px}.donut span{width:72px;height:72px;font-size:18px}.tabs button{padding:9px 10px;font-size:13px}}
 @media(min-width:760px){.dash>.kpi{grid-column:span 4}.dash>.s3{grid-column:span 3}}
+.tiket{max-width:420px;margin:auto;text-align:center;border-top:6px solid var(--gold)}
+.tiket dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;text-align:left}
+.tiket dd{margin:0;font-weight:600}
+#qr{display:inline-block;background:#fff;padding:12px;border-radius:8px}
+.data td input{width:200px;margin:0;padding:3px 8px;font-size:12px}
 @media print{:root{--card:#fff;--ink:#000;--bg:#fff}header{position:static;print-color-adjust:exact;-webkit-print-color-adjust:exact}.bar,button,.tabs,header nav{display:none}}
 </style>
 </head>
@@ -108,7 +113,65 @@ let CFG, DATA, map, token = '', tab = 'dash';
 const icon = d => `<svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 const EDIT = icon('M4 20h4L19 9l-4-4L4 16zM13 7l4 4'), DEL = icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5');
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-const sections = () => CFG.schema.map(([title, list]) => `<fieldset><legend>${title}</legend><div class="grid">${list.map(field).join('')}</div></fieldset>`).join('');
+function ordered(list) {
+  const at = n => list.find(f => f[0] === n);
+  if (!at('Alamat')) return list;
+  const moved = ['Kecamatan', 'Desa/Kelurahan', 'Ranting/Desa'];
+  const rest = list.filter(f => !moved.includes(f[0]));
+  rest.splice(rest.indexOf(at('Alamat')) + 1, 0, ...moved.map(at));
+  return rest;
+}
+function bindWilayah(form, kec0 = '', desa0 = '') {
+  const el = n => form.querySelector(`[name="${n}"]`);
+  const kec = el('Kecamatan'), desa = el('Desa/Kelurahan'), ranting = el('Ranting/Desa');
+  ranting.readOnly = true;
+  if (!CFG.wilayah.length) { // daftar desa belum diimpor: isi manual
+    kec.value = kec0; desa.value = desa0; desa.addEventListener('input', () => ranting.value = desa.value); return;
+  }
+  const options = (select, list, value) => {
+    if (value && !list.includes(value)) list = [value, ...list];
+    select.innerHTML = '<option value="">Pilih</option>' + list.map(v => `<option>${esc(v)}</option>`).join('');
+    select.value = value;
+  };
+  const desaList = () => CFG.wilayah.filter(w => w[0] === kec.value).map(w => w[1]).sort();
+  options(kec, [...new Set(CFG.wilayah.map(w => w[0]))].sort(), kec0);
+  options(desa, desaList(), desa0);
+  if (desa0) ranting.value = desa0;
+  kec.onchange = () => { options(desa, desaList(), ''); ranting.value = ''; };
+  desa.onchange = () => ranting.value = desa.value;
+}
+function lib(path, ready) { return ready() ? Promise.resolve() : loadTag('script', { src: 'https://cdnjs.cloudflare.com/ajax/libs/' + path }); }
+async function showTicket(t) {
+  view.innerHTML = `<div class="box tiket"><h2>Data telah terkirim</h2><div id="qr"></div>
+    <dl><dt>No. bukti</dt><dd>${esc(t.id)}</dd><dt>Masjid</dt><dd>${esc(t.masjid)}</dd><dt>Desa</dt><dd>${esc(t.desa)}</dd><dt>Kecamatan</dt><dd>${esc(t.kecamatan)}</dd><dt>Waktu kirim</dt><dd>${esc(t.waktu)}</dd></dl>
+    <p class="msg" id="m" role="status"></p><button id="pdf">Simpan PDF</button> <button class="alt" id="again">Isi formulir</button></div>`;
+  scrollTo(0, 0);
+  $('#again').onclick = () => { history.replaceState(null, '', location.pathname); showForm(); };
+  try {
+    await lib('qrcodejs/1.0.0/qrcode.min.js', () => window.QRCode);
+    new QRCode($('#qr'), { text: location.href.split('#')[0] + '#cek=' + t.id, width: 180, height: 180 });
+  } catch (e) { $('#m').textContent = 'QR code gagal dimuat.'; }
+  $('#pdf').onclick = e => run(e.target, $('#m'), async () => {
+    const canvas = $('#qr canvas');
+    if (!canvas) throw new Error('QR code belum siap. Muat ulang halaman ini.');
+    await lib('jspdf/2.5.1/jspdf.umd.min.js', () => window.jspdf);
+    const d = new jspdf.jsPDF({ format: 'a5' });
+    d.setFillColor(11, 93, 59); d.rect(0, 0, 148, 30, 'F');
+    d.setTextColor(255); d.setFontSize(14); d.text(CFG.settings.appName, 74, 13, { align: 'center', maxWidth: 136 });
+    d.setFontSize(9); d.text(CFG.settings.orgName, 74, 23, { align: 'center', maxWidth: 136 });
+    d.setTextColor(20); d.setFontSize(13); d.text('BUKTI PENGIRIMAN DATA', 74, 42, { align: 'center' });
+    d.addImage(canvas.toDataURL('image/png'), 'PNG', 46, 48, 56, 56);
+    d.setFontSize(10);
+    let y = 116;
+    [['No. bukti', t.id], ['Masjid', t.masjid], ['Desa', t.desa], ['Kecamatan', t.kecamatan], ['Waktu kirim', t.waktu]].forEach(([k, v]) => {
+      const lines = d.splitTextToSize(String(v), 90);
+      d.text(k, 14, y); d.text(lines, 46, y); y += 7 * lines.length;
+    });
+    d.setFontSize(8); d.text('Pindai QR code untuk memeriksa bukti ini.', 74, 200, { align: 'center' });
+    d.save(`bukti-${t.id}.pdf`);
+  });
+}
+const sections = () => CFG.schema.map(([title, list]) => `<fieldset><legend>${title}</legend><div class="grid">${ordered(list).map(field).join('')}</div></fieldset>`).join('');
 function moneyInput(e) {
   if (!('money' in e.target.dataset)) return;
   const d = e.target.value.replace(/\D/g, '').slice(0, 15);
@@ -157,13 +220,15 @@ function showForm() {
   <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
   <p class="msg" id="m" role="status"></p><button>Kirim data</button> <button type="reset" class="alt">Kosongkan</button></form>`;
   $('#f').oninput = moneyInput;
+  bindWilayah($('#f'));
+  $('#f').onreset = () => setTimeout(() => bindWilayah($('#f')));
   $('#f').onsubmit = e => {
     e.preventDefault();
     const data = collect(e.target), website = e.target.elements.website.value;
     run(e.submitter, $('#m'), async () => {
       const r = await api({ action: 'submit', data, website });
-      view.innerHTML = `<div class="box"><h2>Data terkirim</h2><p>Nomor bukti: <b>${esc(r.id)}</b></p><button id="again">Isi formulir lagi</button></div>`;
-      $('#again').onclick = showForm; scrollTo(0, 0);
+      history.replaceState(null, '', '#cek=' + r.id);
+      await showTicket(r.tiket);
     });
   };
 }
@@ -270,6 +335,7 @@ function editData(id) {
     });
   });
   form.oninput = moneyInput;
+  bindWilayah(form, row[DATA.head.indexOf('Kecamatan')], row[DATA.head.indexOf('Desa/Kelurahan')]);
   $('#back').onclick = showData;
   form.onsubmit = e => {
     e.preventDefault();
@@ -279,50 +345,54 @@ function editData(id) {
   scrollTo(0, 0);
 }
 function showDesa() {
-  $('#panel').innerHTML = `<form class="box" id="df"><div class="grid">
-    <label>Kecamatan *<input name="kecamatan" required></label><label>Desa *<input name="desa" required></label>
-    <label>Koordinat (lintang, bujur)<input name="xy" placeholder="-6.2615, 107.1528"></label></div>
-    <p class="msg" id="m" role="status"></p><button>Simpan desa</button> <button type="button" class="alt" id="geo">Cari koordinat</button> <button type="reset" class="alt">Batal</button></form>
-    <div class="box data"><div class="tools"><h2>Data desa (${DATA.desa.length})</h2><input id="q" type="search" placeholder="Cari desa" aria-label="Cari desa"><button id="imp">Ambil dari data masjid</button></div>
-    <div class="scroll"><table><thead><tr><th>No</th><th>Kecamatan</th><th>Desa</th><th>Koordinat</th><th>Aksi</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
-  const f = $('#df'), input = n => f.elements.namedItem(n);
-  let id = '';
+  $('#panel').innerHTML = `<div class="box data"><div class="tools"><h2>Data desa (${DATA.desa.length})</h2><input id="q" type="search" placeholder="Cari desa atau kecamatan" aria-label="Cari desa"><button id="imp">Impor desa Kab. Bekasi</button><button id="geo">Isi koordinat kosong</button></div>
+    <p class="msg" id="m" role="status" style="margin:0 14px;min-height:0"></p>
+    <div class="scroll"><table><thead><tr><th>No</th><th>Kecamatan</th><th>Desa/Kelurahan</th><th>Status</th><th>Koordinat</th><th>Aksi</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+  const xy = d => d[3] !== '' && d[4] !== '' ? d[3] + ', ' + d[4] : '';
+  const btn = (attr, id, label, body) => `<button class="alt ic" data-${attr}="${esc(id)}" title="${label}" aria-label="${label}">${body}</button>`;
   const draw = () => {
     const k = $('#q').value.toLowerCase();
-    $('#tb').innerHTML = DATA.desa.filter(d => (d[1] + ' ' + d[2]).toLowerCase().includes(k)).map((d, i) => `<tr><td>${i + 1}</td><td>${esc(d[1])}</td><td>${esc(d[2])}</td><td>${d[3] !== '' && d[4] !== '' ? esc(d[3] + ', ' + d[4]) : 'Belum diisi'}</td><td><button class="alt ic" data-edit="${esc(d[0])}" title="Edit" aria-label="Edit">${EDIT}</button><button class="alt ic del" data-del="${esc(d[0])}" title="Hapus" aria-label="Hapus">${DEL}</button></td></tr>`).join('') || '<tr><td colspan="5">Belum ada desa.</td></tr>';
+    $('#tb').innerHTML = DATA.desa.filter(d => (d[1] + ' ' + d[2]).toLowerCase().includes(k)).map((d, i) => `<tr><td>${i + 1}</td><td>${esc(d[1])}</td><td>${esc(d[2])}</td><td>${esc(d[5] || '')}</td><td>${esc(xy(d) || 'Belum diisi')}</td><td>${btn('edit', d[0], 'Edit', EDIT)}${btn('del', d[0], 'Hapus', DEL)}</td></tr>`).join('') || '<tr><td colspan="6">Belum ada desa. Klik Impor desa Kab. Bekasi.</td></tr>';
   };
   draw();
   $('#q').oninput = draw;
-  f.onreset = () => { id = ''; };
-  $('#tb').onclick = e => {
+  $('#tb').onclick = async e => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.del) return confirmDel(t, $('#m'), { action: 'deleteDesa', id: t.dataset.del });
-    const d = DATA.desa.find(x => x[0] === t.dataset.edit);
-    id = d[0];
-    input('kecamatan').value = d[1]; input('desa').value = d[2];
-    input('xy').value = d[3] !== '' && d[4] !== '' ? d[3] + ', ' + d[4] : '';
-    f.scrollIntoView();
-  };
-  $('#geo').onclick = e => run(e.target, $('#m'), async () => {
-    const q = encodeURIComponent(`${input('desa').value}, ${input('kecamatan').value}, Indonesia`);
-    const [hit] = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + q)).json();
-    if (!hit) throw new Error('Tidak ditemukan. Salin koordinat dari Google Maps.');
-    input('xy').value = `${(+hit.lat).toFixed(6)}, ${(+hit.lon).toFixed(6)}`;
-    $('#m').textContent = 'Periksa hasilnya di Map Desa setelah disimpan.';
-  });
-  f.onsubmit = e => {
-    e.preventDefault();
-    const xy = input('xy').value.trim(), part = xy.split(',').map(x => x.trim());
-    if (xy && (part.length !== 2 || part.some(x => !x || isNaN(x)))) return $('#m').textContent = 'Format koordinat: -6.2615, 107.1528';
-    const desa = { id, kecamatan: input('kecamatan').value, desa: input('desa').value, lat: xy ? part[0] : '', lng: xy ? part[1] : '' };
-    run(e.submitter, $('#m'), async () => { await api({ action: 'saveDesa', desa }); await showAdmin(); });
+    const { edit, del, save, cancel } = t.dataset;
+    if (del) return confirmDel(t, $('#m'), { action: 'deleteDesa', id: del });
+    if (cancel) return draw();
+    const d = DATA.desa.find(x => x[0] === (edit || save)), tr = t.closest('tr');
+    if (save) {
+      const value = tr.querySelector('input').value.trim(), [lat, lng, extra] = value.split(',').map(x => x.trim());
+      if (value && (!lat || !lng || extra !== undefined || isNaN(lat) || isNaN(lng))) return $('#m').textContent = 'Format koordinat: -6.2615, 107.1528';
+      return run(t, $('#m'), async () => {
+        await api({ action: 'saveDesa', desa: { id: d[0], kecamatan: d[1], desa: d[2], lat: lat || '', lng: lng || '' } });
+        d[3] = value ? +lat : ''; d[4] = value ? +lng : ''; draw();
+      });
+    }
+    tr.cells[4].innerHTML = `<input value="${esc(xy(d))}" placeholder="-6.2615, 107.1528" aria-label="Koordinat">`;
+    tr.cells[5].innerHTML = `<button data-save="${esc(d[0])}">Simpan</button> <button class="alt" data-cancel="1">Batal</button>`;
+    const input = tr.querySelector('input');
+    if (input.value) return input.focus();
+    input.placeholder = 'Mencari koordinat…';
+    try {
+      const { hasil } = await api({ action: 'geocode', id: d[0] });
+      if (hasil && !input.value) input.value = hasil.lat + ', ' + hasil.lng;
+      if (!hasil) input.placeholder = 'Tidak ditemukan, tempel dari Google Maps';
+    } catch (err) { if ($('#m')) $('#m').textContent = err.message; }
   };
   $('#imp').onclick = e => run(e.target, $('#m'), async () => { await api({ action: 'importDesa' }); await showAdmin(); });
+  $('#geo').onclick = e => run(e.target, $('#m'), async () => {
+    $('#m').textContent = 'Mencari koordinat, mohon tunggu beberapa menit…';
+    const x = await api({ action: 'isiKoordinat' });
+    await showAdmin();
+    if ($('#m')) $('#m').textContent = `${x.filled} koordinat terisi, ${x.empty} belum ditemukan.`;
+  });
 }
 function loadTag(tag, props) {
   return new Promise((ok, no) => {
-    const x = Object.assign(document.createElement(tag), props, { onload: ok, onerror: () => { x.remove(); no(new Error('Gagal memuat peta.')); } });
+    const x = Object.assign(document.createElement(tag), props, { onload: ok, onerror: () => { x.remove(); no(new Error('Gagal memuat pustaka. Periksa koneksi internet.')); } });
     document.head.append(x);
   });
 }
@@ -391,7 +461,14 @@ function detail(id) {
     run(e.target, $('#m'), async () => { await api({ action: 'delete', id }); await showAdmin(); });
   };
 }
-const route = () => (view.classList.remove('wide'), location.hash === '#admin' ? (token ? showAdmin() : showLogin()) : showForm());
+async function route() {
+  view.classList.remove('wide');
+  if (location.hash === '#admin') return token ? showAdmin() : showLogin();
+  if (!location.hash.startsWith('#cek=')) return showForm();
+  view.textContent = 'Memeriksa bukti…';
+  try { await showTicket((await api({ action: 'cek', id: location.hash.slice(5) })).tiket); }
+  catch (e) { view.textContent = e.message; }
+}
 api({ action: 'config' }).then(c => { CFG = c; brand(); route(); onhashchange = route; })
   .catch(() => view.innerHTML = '<div class="box">Tidak bisa terhubung ke server. Periksa URL API di index.html dan akses Web App (Anyone).</div>');
 </script>
