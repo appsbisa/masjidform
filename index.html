@@ -65,6 +65,19 @@ button.alt{background:var(--card);box-shadow:none}
 .data tbody tr:hover{background:#d4a72c26}
 .data td button{padding:2px 10px;font-size:12px}
 .num{text-align:right;font-variant-numeric:tabular-nums}
+.dash{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.dash>*{grid-column:span 12;margin:0;min-width:0}
+.dash h3{margin:0 0 12px;font-size:15px}
+.hero{background:linear-gradient(135deg,#052e1f,#0f7048);color:#fff;border-bottom:4px solid var(--gold)}
+.hero b{display:block;font-size:clamp(40px,8vw,64px);line-height:1.1;color:#f3d57a;font-weight:800}
+.kpi b{display:block;font-size:24px;font-weight:800;overflow-wrap:anywhere}
+.kpi{border-left:4px solid var(--gold)}
+.row{display:grid;grid-template-columns:minmax(90px,38%) 1fr 64px;gap:8px;align-items:center;margin:7px 0;font-size:13px}
+.track{height:10px;background:#0f704824;border-radius:9px;overflow:hidden}
+.track i{display:block;height:100%;background:linear-gradient(90deg,#0f7048,#2fa56f);border-radius:9px}
+.donut{width:150px;height:150px;border-radius:50%;margin:0 auto 10px;display:grid;place-items:center}
+.donut span{width:104px;height:104px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:24px;font-weight:800}
+@media(min-width:760px){.s8{align-content:stretch}.hero,.s4{grid-column:span 4}.s3{grid-column:span 3}.s6{grid-column:span 6}.s8{grid-column:span 8}}
 @media print{:root{--card:#fff;--ink:#000;--bg:#fff}header{position:static;print-color-adjust:exact;-webkit-print-color-adjust:exact}.bar,footer,button,.tabs{display:none}}
 </style>
 </head>
@@ -76,7 +89,7 @@ button.alt{background:var(--card);box-shadow:none}
 // GANTI dengan URL Web App Anda (berakhiran /exec)
 const API = 'https://script.google.com/macros/s/AKfycbxRreg0HDJC6FhEjJ9EK5uec5x-xrQPnLS73N50-fTodI9C9x9dqch-EgQVcbXPyJCx/exec';
 
-let CFG, DATA, token = '', tab = 'data';
+let CFG, DATA, token = '', tab = 'dash';
 const isMoney = n => n.includes('(Rp)');
 const ribuan = v => v === '' || v == null || isNaN(v) ? v : Number(v).toLocaleString('id-ID');
 const $ = s => document.querySelector(s), view = $('#view');
@@ -138,15 +151,42 @@ async function showAdmin() {
   try { DATA = await api({ action: 'list' }); CFG = await api({ action: 'config' }); }
   catch (e) { if (token) view.textContent = e.message; return; }
   view.classList.add('wide');
-  view.innerHTML = `<nav class="tabs" role="tablist"><button role="tab" data-tab="data">Data</button><button role="tab" data-tab="set">Setting</button><button id="out">Keluar</button></nav><div id="panel"></div>`;
+  view.innerHTML = `<nav class="tabs" role="tablist"><button role="tab" data-tab="dash">Dashboard</button><button role="tab" data-tab="data">Data</button><button role="tab" data-tab="set">Setting</button><button id="out">Keluar</button></nav><div id="panel"></div>`;
   const open = t => {
     tab = t;
     view.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t));
-    t === 'data' ? showData() : showSetting();
+    ({ dash: showDash, data: showData, set: showSetting })[t]();
   };
   view.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => open(x.dataset.tab));
   $('#out').onclick = () => { token = ''; view.classList.remove('wide'); showLogin(); };
   open(tab);
+}
+function showDash() {
+  const rows = DATA.rows, total = rows.length, col = n => DATA.head.indexOf(n);
+  const vals = n => rows.map(r => r[col(n)]);
+  const num = v => Number(String(v).replace(/[.,](?=\d{3}(\D|$))/g, '')) || 0;
+  const sum = n => vals(n).reduce((a, v) => a + num(v), 0);
+  const count = (n, v) => vals(n).filter(x => x === v).length;
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  const bar = (label, v, max, text) => `<div class="row"><span>${esc(label)}</span><div class="track"><i style="width:${pct(v, max)}%"></i></div><span class="num">${text ?? ribuan(v)}</span></div>`;
+  const group = n => Object.entries(vals(n).reduce((o, v) => (o[v || 'Belum diisi'] = (o[v || 'Belum diisi'] || 0) + 1, o), Object.create(null))).sort((a, b) => b[1] - a[1]);
+  const bars = list => list.map(([k, v]) => bar(k, v, total)).join('') || 'Belum ada data.';
+  const card = (cls, title, body) => `<div class="box ${cls}"><h3>${title}</h3>${body}</div>`;
+  const kpi = (title, v) => `<div class="box kpi s4">${title}<b>${v}</b></div>`;
+  const donut = (title, n, v) => {
+    const p = pct(count(n, v), total);
+    return card('s3', title, `<div class="donut" style="background:conic-gradient(var(--gold) ${p}%,#0f704830 0)"><span>${p}%</span></div><div style="text-align:center">${count(n, v)} dari ${total} masjid</div>`);
+  };
+  const sarana = [['Sound System', 'Baik'], ['Tempat Wudhu', 'Layak'], ['Toilet/WC', 'Layak'], ['Tikar/Karpet', 'Layak'], ['Kipas/AC', 'Baik'], ['Lampu', 'Baik']];
+  $('#panel').innerHTML = `<div class="dash">
+    <div class="box hero">Masjid terdata<b>${ribuan(total)}</b>${new Set(vals('Kecamatan').map(v => v.trim().toLowerCase()).filter(Boolean)).size} kecamatan</div>
+    <div class="s8 dash">${kpi('Total kapasitas (orang)', ribuan(sum('Kapasitas Total (orang)')))}${kpi('Jamaah Jumat (orang)', ribuan(sum('Rata-rata Jamaah Jumat')))}${kpi('Jamaah hari biasa (orang)', ribuan(sum('Rata-rata Jamaah Hari Biasa')))}${kpi('Biaya per bulan', 'Rp ' + ribuan(sum('Biaya Operasional per Bulan (Rp)')))}${kpi('Biaya per tahun', 'Rp ' + ribuan(sum('Biaya Operasional per Tahun (Rp)')))}${kpi('Bangunan bertingkat', ribuan(count('Jenis Bangunan', 'Tingkat')))}</div>
+    ${donut('Tanah wakaf', 'Status Tanah', 'Wakaf')}${donut('Bersertifikat', 'Sertifikat', 'Ada')}
+    ${card('s6', 'Sarana dalam kondisi baik atau layak', sarana.map(([n, v]) => bar(n, count(n, v), total, pct(count(n, v), total) + '%')).join(''))}
+    ${card('s6', 'Jenis masjid', bars(group('Jenis Masjid')))}
+    ${card('s6', 'Sebaran kecamatan (8 terbanyak)', bars(group('Kecamatan').slice(0, 8)))}
+    ${card('', 'Data terbaru', `<div class="scroll"><table>${rows.slice(0, 5).map(r => `<tr><td>${esc(r[col('Nama Masjid')])}</td><td>${esc(r[col('Kecamatan')])}</td><td class="num">${esc(r[1])}</td></tr>`).join('') || '<tr><td>Belum ada data.</td></tr>'}</table></div>`)}
+  </div>`;
 }
 function showData() {
   const col = n => DATA.head.indexOf(n);
