@@ -125,7 +125,7 @@ function bindWilayah(form, kec0 = '', desa0 = '') {
   const el = n => form.querySelector(`[name="${n}"]`);
   const kec = el('Kecamatan'), desa = el('Desa/Kelurahan'), ranting = el('Ranting/Desa');
   ranting.readOnly = true;
-  if (!CFG.wilayah.length) { // daftar desa belum diimpor: isi manual
+  if (!CFG.wilayah?.length) { // daftar desa belum diimpor: isi manual
     kec.value = kec0; desa.value = desa0; desa.addEventListener('input', () => ranting.value = desa.value); return;
   }
   const options = (select, list, value) => {
@@ -208,6 +208,7 @@ function brand() {
 }
 function field([name, type, opts, req]) {
   const a = `name="${esc(name)}" ${req ? 'required' : ''}`, t = esc(name) + (req ? ' *' : '');
+  if (['Kecamatan', 'Desa/Kelurahan'].includes(name) && CFG.wilayah?.length) return `<label>${t}<select ${a}><option value="">Pilih</option></select></label>`;
   if (type === 'm') return `<div class="full checks"><label>${t}</label>${opts.map(o => `<label><input type="checkbox" ${a} value="${o}">${o}</label>`).join('')}</div>`;
   if (type === 't') return `<label class="full">${t}<textarea ${a} rows="3"></textarea></label>`;
   if (type === 's') return `<label>${t}<select ${a}><option value="">Pilih</option>${opts.map(o => `<option>${o}</option>`).join('')}</select></label>`;
