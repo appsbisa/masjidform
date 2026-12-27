@@ -115,6 +115,7 @@ body.admin header{display:none}
 // GANTI dengan URL Web App Anda (berakhiran /exec)
 const API = 'https://script.google.com/macros/s/AKfycbxRreg0HDJC6FhEjJ9EK5uec5x-xrQPnLS73N50-fTodI9C9x9dqch-EgQVcbXPyJCx/exec';
 
+const BULAN = 'Biaya Operasional per Bulan (Rp)', TAHUN = 'Biaya Operasional per Tahun (Rp)';
 let CFG, DATA, map, token = '', tab = 'dash';
 const icon = d => `<svg class="i" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
 const EDIT = icon('M4 20h4L19 9l-4-4L4 16zM13 7l4 4'), DEL = icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5');
@@ -182,10 +183,12 @@ function moneyInput(e) {
   if (!('money' in e.target.dataset)) return;
   const d = e.target.value.replace(/\D/g, '').slice(0, 15);
   e.target.value = d && ribuan(d);
+  if (e.target.name === BULAN) e.target.form.elements.namedItem(TAHUN).value = d && ribuan(d * 12);
 }
 function collect(form) {
   const fd = new FormData(form), data = {};
   CFG.schema.flatMap(s => s[1]).forEach(([n]) => { const v = fd.getAll(n).join(', '); data[n] = isMoney(n) ? v.replace(/\D/g, '') : v; });
+  if (data[BULAN]) data[TAHUN] = String(data[BULAN] * 12);
   return data;
 }
 function confirmDel(btn, msg, body) {
@@ -218,7 +221,7 @@ function field([name, type, opts, req]) {
   if (type === 'm') return `<div class="full checks"><label>${t}</label>${opts.map(o => `<label><input type="checkbox" ${a} value="${o}">${o}</label>`).join('')}</div>`;
   if (type === 't') return `<label class="full">${t}<textarea ${a} rows="3"></textarea></label>`;
   if (type === 's') return `<label>${t}<select ${a}><option value="">Pilih</option>${opts.map(o => `<option>${o}</option>`).join('')}</select></label>`;
-  if (isMoney(name)) return `<label>${t}<input ${a} type="text" inputmode="numeric" data-money maxlength="19" placeholder="0"></label>`;
+  if (isMoney(name)) return `<label>${t}<input ${a} type="text" inputmode="numeric" data-money maxlength="19" ${name === TAHUN ? 'readonly placeholder="Otomatis: per bulan x 12"' : 'placeholder="0"'}></label>`;
   return `<label>${t}<input ${a} type="${type === 'n' ? 'number' : type === 'd' ? 'date' : name.startsWith('HP') ? 'tel' : 'text'}" ${type === 'n' ? 'min="0"' : ''}></label>`;
 }
 function showForm() {
