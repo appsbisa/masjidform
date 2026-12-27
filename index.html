@@ -101,6 +101,8 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .leaflet-tooltip.lbl::before{display:none}
 body.admin header{display:none}
 .tabs a{color:inherit;display:grid;place-items:center;padding:8px}
+.data th:last-child,.data td:last-child{position:sticky;right:0;background:var(--card)}
+.data th:last-child{background:#0b4f35}
 @media print{:root{--card:#fff;--ink:#000;--bg:#fff}header{position:static;print-color-adjust:exact;-webkit-print-color-adjust:exact}.bar,button,.tabs,header nav{display:none}}
 </style>
 </head>
@@ -251,12 +253,12 @@ async function showAdmin() {
   catch (e) { if (token) view.textContent = e.message; return; }
   view.classList.add('wide');
   document.body.classList.add('admin');
-  view.innerHTML = `<nav class="tabs" role="tablist"><button role="tab" data-tab="dash">Dashboard</button><button role="tab" data-tab="data">Data</button><button role="tab" data-tab="desa">Desa</button><button role="tab" data-tab="map">Map Desa</button><button role="tab" data-tab="set">Setting</button><button id="out">Keluar</button><a href="#" title="Formulir" aria-label="Formulir">${icon('M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6')}</a></nav><div id="panel"></div>`;
+  view.innerHTML = `<nav class="tabs" role="tablist"><button role="tab" data-tab="dash">Dashboard</button><button role="tab" data-tab="data">Data</button><button role="tab" data-tab="desa">Desa</button><button role="tab" data-tab="map">Map Desa</button><button role="tab" data-tab="mapm">Map Masjid</button><button role="tab" data-tab="set">Setting</button><button id="out">Keluar</button><a href="#" title="Formulir" aria-label="Formulir">${icon('M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6')}</a></nav><div id="panel"></div>`;
   const open = t => {
     tab = t;
     view.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t));
     if (map) { map.remove(); map = null; }
-    ({ dash: showDash, data: showData, desa: showDesa, map: showMap, set: showSetting })[t]();
+    ({ dash: showDash, data: showData, desa: showDesa, map: showMap, mapm: showMapMasjid, set: showSetting })[t]();
   };
   view.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => open(x.dataset.tab));
   $('#out').onclick = () => { token = ''; view.classList.remove('wide'); showLogin(); };
@@ -291,17 +293,19 @@ function showDash() {
 }
 function showData() {
   const col = n => DATA.head.indexOf(n);
+  const urus = CFG.schema.flatMap(s => s[1]).map(f => f[0]);
+  const orang = urus.slice(urus.indexOf('Ketua DKM'), urus.indexOf('HP Marbot-3') + 1);
   const nums = ['Kapasitas Total (orang)', 'Biaya Operasional per Bulan (Rp)', 'Biaya Operasional per Tahun (Rp)'];
   $('#panel').innerHTML = `<div class="box data"><div class="tools"><h2>Data masjid (${DATA.rows.length})</h2>
     <input id="q" type="search" placeholder="Cari data" aria-label="Cari data"><button id="xls">Export Excel</button></div>
     <p class="msg" id="m" role="status" style="margin:0 14px;min-height:0"></p>
-    <div class="scroll"><table><thead><tr><th>No</th><th>Nama masjid</th><th>Desa</th><th>Kecamatan</th><th class="num">Kapasitas</th><th class="num">Biaya/bulan (Rp)</th><th class="num">Biaya/tahun (Rp)</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+    <div class="scroll"><table><thead><tr><th>No</th><th>Nama masjid</th><th>Desa</th><th>Kecamatan</th>${orang.map(n => `<th>${n}</th>`).join('')}<th class="num">Kapasitas</th><th class="num">Biaya/bulan (Rp)</th><th class="num">Biaya/tahun (Rp)</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   let shown = DATA.rows; // server mengirim data terbaru lebih dulu
   const draw = () => {
     const k = $('#q').value.toLowerCase();
     shown = DATA.rows.filter(r => r.join(' ').toLowerCase().includes(k));
-    $('#tb').innerHTML = shown.map((r, i) => `<tr><td>${i + 1}</td><td><a class="link" data-view="${esc(r[0])}">${esc(r[col('Nama Masjid')])}</a></td>${['Desa/Kelurahan', 'Kecamatan'].map(n => `<td>${esc(r[col(n)])}</td>`).join('')}${nums.map(n => `<td class="num">${esc(ribuan(r[col(n)]))}</td>`).join('')}<td>${esc(r[1])}</td><td><button class="alt ic" data-edit="${esc(r[0])}" title="Edit" aria-label="Edit">${EDIT}</button><button class="alt ic del" data-del="${esc(r[0])}" title="Hapus" aria-label="Hapus">${DEL}</button></td></tr>`).join('')
-      || '<tr><td colspan="9">Belum ada data yang cocok.</td></tr>';
+    $('#tb').innerHTML = shown.map((r, i) => `<tr><td>${i + 1}</td><td><a class="link" data-view="${esc(r[0])}">${esc(r[col('Nama Masjid')])}</a></td>${['Desa/Kelurahan', 'Kecamatan', ...orang].map(n => `<td>${esc(r[col(n)])}</td>`).join('')}${nums.map(n => `<td class="num">${esc(ribuan(r[col(n)]))}</td>`).join('')}<td>${esc(r[1])}</td><td><button class="alt ic" data-edit="${esc(r[0])}" title="Edit" aria-label="Edit">${EDIT}</button><button class="alt ic del" data-del="${esc(r[0])}" title="Hapus" aria-label="Hapus">${DEL}</button></td></tr>`).join('')
+      || '<tr><td colspan="40">Belum ada data yang cocok.</td></tr>';
   };
   draw();
   $('#q').oninput = draw;
@@ -403,19 +407,73 @@ function loadTag(tag, props) {
     document.head.append(x);
   });
 }
+async function loadLeaflet() {
+  if (window.L) return;
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+  await loadTag('link', { rel: 'stylesheet', href: base + 'leaflet.min.css' });
+  await loadTag('script', { src: base + 'leaflet.min.js' });
+}
+function newMap() {
+  map = L.map('map').setView([-6.26, 107.15], 10);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
+}
+async function showMapMasjid() {
+  const col = n => DATA.head.indexOf(n);
+  const uniq = (rows, n) => [...new Set(rows.map(r => r[col(n)]).filter(Boolean))].sort();
+  const opts = (all, list) => `<option value="">${all}</option>` + list.map(v => `<option>${esc(v)}</option>`).join('');
+  $('#panel').innerHTML = `<div class="box"><div class="grid"><label>Kecamatan<select id="mk">${opts('Semua kecamatan', uniq(DATA.rows, 'Kecamatan'))}</select></label>
+    <label>Desa/Kelurahan<select id="md"></select></label></div></div><div id="map"></div><p class="msg" id="m" role="status">Memuat peta…</p>`;
+  const kec = $('#mk'), desa = $('#md'), status = $('#m');
+  const inKec = () => DATA.rows.filter(r => !kec.value || r[col('Kecamatan')] === kec.value);
+  const fill = () => desa.innerHTML = opts('Semua desa/kelurahan', uniq(inKec(), 'Desa/Kelurahan'));
+  fill();
+  try { await loadLeaflet(); } catch (e) { status.textContent = e.message; return; }
+  if (!status.isConnected || map) return;
+  newMap();
+  const layer = L.layerGroup().addTo(map);
+  let points = {}, info = 'Mencari lokasi masjid…';
+  const draw = fit => {
+    layer.clearLayers();
+    const rows = inKec().filter(r => !desa.value || r[col('Desa/Kelurahan')] === desa.value);
+    const at = [];
+    let approx = 0;
+    rows.forEach((r, i) => {
+      let p = points[r[0]];
+      const exact = !!p;
+      if (!p) { // cadangan: titik desa, digeser sedikit agar tidak menumpuk
+        const d = DATA.desa.find(x => same(x[1], r[col('Kecamatan')]) && same(x[2], r[col('Desa/Kelurahan')]) && x[3] !== '' && x[4] !== '');
+        if (!d) return;
+        p = [+d[3] + .0008 * Math.sin(i * 2.4), +d[4] + .0008 * Math.cos(i * 2.4)];
+        approx++;
+      }
+      at.push(p);
+      L.circleMarker(p, { radius: 4, weight: 1.5, color: '#0b5d3b', fillColor: exact ? '#d4a72c' : '#fff', fillOpacity: 1 })
+        .bindPopup(`<b>${esc(r[col('Nama Masjid')])}</b><br>${esc(r[col('Alamat')])}<br>${esc(r[col('Desa/Kelurahan')])}, ${esc(r[col('Kecamatan')])}${exact ? '' : '<br><i>Posisi perkiraan (desa)</i>'}`)
+        .bindTooltip(esc(r[col('Nama Masjid')]), { permanent: true, direction: 'right', offset: [3, 0], className: 'lbl' }).addTo(layer);
+    });
+    if (fit && at.length) map.fitBounds(at, { padding: [20, 20], maxZoom: 15 });
+    status.textContent = `${at.length} masjid tampil (${approx} posisi perkiraan desa), ${rows.length - at.length} tanpa lokasi. ${info}`;
+  };
+  kec.onchange = () => { fill(); draw(true); };
+  desa.onchange = () => draw(true);
+  draw(true);
+  try {
+    let res;
+    do {
+      res = await api({ action: 'petaMasjid' });
+      if (!status.isConnected) return;
+      points = res.points;
+      info = res.note ? 'Pencarian dibatasi Google, coba lagi nanti.' : res.pending ? `Mencari ${res.pending} lokasi lagi…` : '';
+      draw(true);
+    } while (res.pending && !res.note);
+  } catch (e) { if (status.isConnected) status.textContent = e.message; }
+}
 async function showMap() {
   const list = [...new Set(DATA.desa.map(d => d[1]))].sort();
   $('#panel').innerHTML = `<div class="box"><label>Filter kecamatan<select id="kec"><option value="">Semua kecamatan</option>${list.map(k => `<option>${esc(k)}</option>`).join('')}</select></label></div><div id="map"></div><p class="msg" id="m" role="status">Memuat peta…</p>`;
-  try {
-    if (!window.L) {
-      const base = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
-      await loadTag('link', { rel: 'stylesheet', href: base + 'leaflet.min.css' });
-      await loadTag('script', { src: base + 'leaflet.min.js' });
-    }
-  } catch (e) { if ($('#m')) $('#m').textContent = e.message; return; }
+  try { await loadLeaflet(); } catch (e) { if ($('#m')) $('#m').textContent = e.message; return; }
   if (tab !== 'map' || !$('#map') || map) return;
-  map = L.map('map').setView([-2.5, 118], 5);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
+  newMap();
   const layer = L.layerGroup().addTo(map), col = n => DATA.head.indexOf(n);
   const draw = () => {
     layer.clearLayers();
