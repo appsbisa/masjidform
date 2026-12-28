@@ -123,9 +123,9 @@ const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLow
 function ordered(list) {
   const at = n => list.find(f => f[0] === n);
   if (!at('Alamat')) return list;
-  const moved = ['Kecamatan', 'Desa/Kelurahan', 'Ranting/Desa'];
+  const moved = ['Kecamatan', 'Desa/Kelurahan', 'RT', 'RW', 'Ranting/Desa'];
   const rest = list.filter(f => !moved.includes(f[0]));
-  rest.splice(rest.indexOf(at('Alamat')) + 1, 0, ...moved.map(at));
+  rest.splice(rest.indexOf(at('Alamat')) + 1, 0, ...moved.map(at).filter(Boolean));
   return rest;
 }
 function bindWilayah(form, kec0 = '', desa0 = '') {
@@ -302,12 +302,12 @@ function showData() {
   $('#panel').innerHTML = `<div class="box data"><div class="tools"><h2>Data masjid (${DATA.rows.length})</h2>
     <input id="q" type="search" placeholder="Cari data" aria-label="Cari data"><button id="xls">Export Excel</button></div>
     <p class="msg" id="m" role="status" style="margin:0 14px;min-height:0"></p>
-    <div class="scroll"><table><thead><tr><th>No</th><th>Nama masjid</th><th>Desa</th><th>Kecamatan</th>${orang.map(n => `<th>${n}</th>`).join('')}<th class="num">Kapasitas</th><th class="num">Biaya/bulan (Rp)</th><th class="num">Biaya/tahun (Rp)</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
+    <div class="scroll"><table><thead><tr><th>No</th><th>Nama masjid</th><th>Desa</th><th>Kecamatan</th><th>RT</th><th>RW</th>${orang.map(n => `<th>${n}</th>`).join('')}<th class="num">Kapasitas</th><th class="num">Biaya/bulan (Rp)</th><th class="num">Biaya/tahun (Rp)</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody id="tb"></tbody></table></div></div>`;
   let shown = DATA.rows; // server mengirim data terbaru lebih dulu
   const draw = () => {
     const k = $('#q').value.toLowerCase();
     shown = DATA.rows.filter(r => r.join(' ').toLowerCase().includes(k));
-    $('#tb').innerHTML = shown.map((r, i) => `<tr><td>${i + 1}</td><td><a class="link" data-view="${esc(r[0])}">${esc(r[col('Nama Masjid')])}</a></td>${['Desa/Kelurahan', 'Kecamatan', ...orang].map(n => `<td>${esc(r[col(n)])}</td>`).join('')}${nums.map(n => `<td class="num">${esc(ribuan(r[col(n)]))}</td>`).join('')}<td>${esc(r[1])}</td><td><button class="alt ic" data-edit="${esc(r[0])}" title="Edit" aria-label="Edit">${EDIT}</button><button class="alt ic del" data-del="${esc(r[0])}" title="Hapus" aria-label="Hapus">${DEL}</button></td></tr>`).join('')
+    $('#tb').innerHTML = shown.map((r, i) => `<tr><td>${i + 1}</td><td><a class="link" data-view="${esc(r[0])}">${esc(r[col('Nama Masjid')])}</a></td>${['Desa/Kelurahan', 'Kecamatan', 'RT', 'RW', ...orang].map(n => `<td>${esc(r[col(n)])}</td>`).join('')}${nums.map(n => `<td class="num">${esc(ribuan(r[col(n)]))}</td>`).join('')}<td>${esc(r[1])}</td><td><button class="alt ic" data-edit="${esc(r[0])}" title="Edit" aria-label="Edit">${EDIT}</button><button class="alt ic del" data-del="${esc(r[0])}" title="Hapus" aria-label="Hapus">${DEL}</button></td></tr>`).join('')
       || '<tr><td colspan="40">Belum ada data yang cocok.</td></tr>';
   };
   draw();
